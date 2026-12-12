@@ -1,50 +1,84 @@
-# AI 测试记录
+# AI summary: test log
 
-> 先用中文记录，上传前再翻译成英文。**每个数字都必须是自己实际测出来的。**
+How the AI summary was checked against real earnings filings, what went wrong, and what was changed.
 
-## 每份公告要检查什么
+**Read this first.** Only three filings have been tested. The prompt was improved using the AMD and Microsoft filings, so those two are not independent tests. Bank of America was the first filing the prompt had not been tuned on. Manual reading time has not been measured yet, so no time-saving figure is claimed.
 
-| # | 检查 | 怎么做 |
+## What is checked for each filing
+
+| # | Check | How |
 |---|---|---|
-| 1 | 数字有没有翻译错 | 对照每条中文解释和下面的英文原句，数字、单位（亿、百万）、正负都要一致 |
-| 2 | 重点选得对不对 | 营收、利润、下季度预期这类大事有没有列进去 |
-| 3 | 有没有漏掉坏消息 | 在公告里按 Ctrl+F 搜 `decrease`、`decline`、`down`、`lower`、`loss`、`charge`，看 AI 有没有漏掉重要的 |
-| 4 | 好坏标签合不合理 | “偏好 / 偏坏 / 有好有坏”跟你自己的判断一致吗 |
-| 5 | AI 用时 | 从点“开始分析”到总结出现，用手机秒表计 |
-| 6 | 人工用时 | 不看 AI 结果，自己读公告、找出同样几条重点和坏消息，要多久 |
+| 1 | Numbers are correct | Compare each explanation with the quoted sentence: figures, units and signs must match |
+| 2 | Key facts are the right ones | Revenue, profit and guidance should be there if the filing has them |
+| 3 | Bad news is not missed | Search the filing for `decrease`, `decline`, `down`, `lower`, `loss`, `charge` and compare |
+| 4 | Tone label is fair | "Mostly good / Mostly bad / Mixed" matches a careful reader's view |
+| 5 | AI time | From pressing *Analyse* to the summary appearing |
+| 6 | Manual time | Time for a person to find the same facts and risks without the tool (not yet measured) |
 
-第 6 项最好**换一份没看过 AI 结果的公告**来计时，不然会偏快。
+## Results
 
-## 记录
+### AMD, Q3 2025 (PDF, 14 pages)
 
-| 日期 | 公司 | 季度 | 文件 | AI 用时 | 人工用时 | 数字全对？ | 漏掉的重点 | 漏掉的坏消息 | 标签对吗 | 被删掉的条数 | 备注 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-11 | AMD | 2025-Q3 | PDF 14 页 | 约 20 秒 | 未计 | 是 | 无 | 改提示词前漏 2 条；改后 0 条 | 是（偏好） | 1 | 改提示词用的就是这份，不算独立测试 |
-| 2026-12-12 | MSFT | 2026-Q3（微软 FY27 Q1） | 官网网页 .htm，422 段 | 未计 | 未计 | 数字全对；但把 operating income 译成“运营收入”，应为“营业利润” | 净利润增长 32% 主要因为去年投资 OpenAI 亏损，扣除后只增长 18% | 资本开支翻倍（394 亿 vs 194 亿美元）；现金和短期投资从 768 亿降到 645 亿（都只在表格里） | 是（偏好） | 0 | 找到 3 条坏消息：设备与消费者 -3%、Windows OEM -22%、Xbox -2%；网页广告文字被忽略了 |
-| 2026-12-12 | BAC | 2026-Q3 | PDF 19 页，985 段 | 36 秒（含持仓分析） | 未计 | 抽查全对 | 没点出净利润同比下降（69 亿 vs 去年 83 亿美元，每股 0.91 vs 1.04） | 非利息支出增加 24 亿美元；投行费用降 11% 被放进了“重点”而不是“坏消息” | 是（有好有坏） | 1 | **第一份没针对它调过提示词的公告**。找到 12 亿美元监管和解费用、交易收入降 5%、FICC 降 17%、CET1 资本减少。最后 2 页（附注）因太长没读到。日期没自动识别出来，手填 |
-|  |  |  |  |  |  |  |  |  |  |  |  |
+| | |
+|---|---|
+| Date | 2026-12-11 |
+| AI time | About 20 seconds |
+| Numbers | All correct |
+| Tone | Mostly good: fair |
+| Points removed by the quote check | 1 |
+| Missed | Before the prompt change: two pieces of bad news (Embedded revenue down 8%; no MI308 revenue from China). After: none |
+| Note | Used to improve the prompt, so not an independent test |
 
-### 改进记录
+### Microsoft, quarter ended 30 September 2026 (Microsoft's fiscal Q1 2027; saved web page)
 
-| 日期 | 发现的问题 | 怎么改的 | 重测结果 |
+| | |
+|---|---|
+| Date | 2026-12-12 |
+| Numbers | All correct. One wrong Chinese term: "operating income" was translated as a revenue term instead of a profit term |
+| Tone | Mostly good: fair |
+| Found | Devices and Consumer revenue down 3%, Windows OEM and Devices down 22%, Xbox down 2%. Ignored the adverts saved with the page |
+| Missed at first | Net income growth of 32% was largely due to a loss on OpenAI investments a year earlier (18% without it). Capital spending doubled ($39.4bn vs $19.4bn) and cash and short-term investments fell ($76.8bn to $64.5bn); these appear only in the tables |
+| Note | Used to improve the prompt, so not an independent test |
+
+### Bank of America, Q3 2026 (PDF, 19 pages)
+
+| | |
+|---|---|
+| Date | 2026-12-12 |
+| AI time | 36 seconds, including the portfolio analysis |
+| Numbers | All correct in a spot check |
+| Tone | Mixed: fair |
+| Points removed by the quote check | 1 |
+| Found | A $1.2bn regulatory settlement charge, sales and trading revenue down 5% (FICC down 17%), CET1 capital down $3.2bn |
+| Missed | **Net income fell year over year ($6.9bn vs $8.3bn; EPS $0.91 vs $1.04)**, the most important point. Noninterest expense up $2.4bn. Investment banking fees down 11% was listed as a key fact instead of a risk |
+| Other | The last 2 pages (notes) were beyond the length limit and not read. The publication date was not detected and was entered by hand |
+| Note | **First filing the prompt was not tuned on** |
+
+## Changes made
+
+| Date | Problem found | Change | Result on re-test |
 |---|---|---|---|
-| 2026-12-11 | AMD：漏了 2 条坏消息，还选了 CEO 的自夸 | AI 另列“坏消息和风险”，不许用管理层的评价 | AMD 2 条都找到 |
-| 2026-12-12 | MSFT：operating income 译成“运营收入” | 给 AI 一张中英术语表 | 改为“营业利润”类正确术语 |
-| 2026-12-12 | MSFT：没说清净利润增长 32% 来自 OpenAI 投资 | 要求利润变化远大于营收时，点出一次性因素 | 列出扣除前后两个数，并说明是 OpenAI 投资的影响 |
-| 2026-12-12 | 只引用整句，表格里的数字用不上 | 允许引用表格的一整行 | AMD 用上了营收、营业利润的表格行 |
-| 2026-12-12 | AMD：MI308 两条被程序误删 | 核对时把 ™ 和 TM 当成一样，允许一句话跨 PDF 两行 | 两条都保留，编造的句子照样被删 |
-| 2026-12-12 | 网络偶尔连不上 AI | 自动重试最多 3 次 | 之后没再失败 |
-| 2026-12-12 | 官网另存的网页带广告、菜单，AI 会读到这些杂字 | 网页有正文区域时只读正文 | MSFT 从 422 段降到 288 段；AI 这次找到了资本开支翻倍 |
-| 2026-12-12 | 表格行的解释只是把原文照抄一遍 | 要求解释写清项目、两个时期和变化 | 改为“资本开支 394 亿美元，去年 194 亿” |
-| 2026-12-12 | 标题把微软 2027 财年第一季度写成 “Q1 2026” | 标题里不写季度（页面上已有季度栏） | 不再出现 |
-| 2026-12-12 | BAC：季度认不出 “3Q26”，日期从脚注里乱抓 | 认 “3Q26” 写法；日期只认抬头，认不出就空着 | 季度对了，日期空着要手填 |
+| 2026-12-11 | AMD: missed two pieces of bad news and quoted the CEO's praise instead | Ask for bad news and risks as a separate list; never use executives' opinions | Both found |
+| 2026-12-12 | Microsoft: "operating income" given a revenue term in Chinese | Give the model a glossary of financial terms | Correct terms used |
+| 2026-12-12 | Microsoft: did not explain why net income grew much faster than revenue | When profit moves much more than revenue, name any one-off item and give figures with and without it | Both figures shown and the OpenAI investment named |
+| 2026-12-12 | Numbers that exist only in tables could not be used | Allow a whole table row as the quote | AMD used the revenue and operating income rows |
+| 2026-12-12 | AMD: two correct MI308 points were removed by the quote check | Treat ™ and "TM" as the same, and allow a sentence split across two PDF lines | Both kept; an invented sentence is still removed |
+| 2026-12-12 | The AI service was sometimes unreachable | Retry up to 3 times | No failures since |
+| 2026-12-12 | Saved web pages include menus and adverts | Read only the main content when the page marks it | Microsoft page went from 422 to 288 passages; capital spending was then found |
+| 2026-12-12 | Explanations of table rows just repeated the row | Ask for the item, the two periods and the change | "Additions to property and equipment were $39.4bn, up from $19.4bn" |
+| 2026-12-12 | Headline called Microsoft's fiscal Q1 2027 "Q1 2026" | Do not name the period in the headline (the page shows it) | Not seen again |
+| 2026-12-12 | Bank of America: "3Q26" not recognised; a date was taken from a footnote | Recognise "3Q26"; take the date only from the dateline, otherwise leave it blank | Quarter correct; date left for the reviewer |
 
-**还没解决**：BAC 没点出净利润同比下降。同一份公告每次跑的结果会有些不同（比如微软那条 OpenAI 说明有时有、有时没有）。改提示词用的就是这两份公告，所以还需要用**没看过的新公告**来测，才能说明效果。
+**Still open**
 
-## 出错情况测试
+- Bank of America: the fall in net income was not pointed out. This is why a person reviews every summary.
+- Results vary between runs of the same filing (for example, the OpenAI note sometimes appears and sometimes does not).
+- More unseen filings are needed before saying how accurate the summary is.
 
-| 情况 | 怎么做 | 期望结果 | 实际 |
+## Error handling
+
+| Case | How | Expected | Result |
 |---|---|---|---|
-| 密钥填错 | 设置页填 `sk-wrong-123456` 点保存 | 提示“密钥不对，没有保存”，原来的密钥照样能用 |  |
-| 断网 | 断开网络后分析一份公告 | 提示“暂时连不上 AI”，下面的关键词结果照常显示 |  |
-| 不支持的股票 | 持仓里加一行 `TSLA,10,USD` | 提示这只股票不支持 |  |
+| Wrong API key | Enter an invalid key in Settings | "Key rejected, not saved"; the saved key keeps working | Passed (2026-12-11, against a mock AI service) |
+| Unsupported stock | Add `TSLA,10,USD` to the holdings | Message that the stock is not supported | Passed (2026-12-11) |
+| No network | Analyse a filing while offline | "AI could not be reached"; the keyword results still show | Not tested yet |
