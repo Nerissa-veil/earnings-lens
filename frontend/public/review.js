@@ -2,7 +2,7 @@
 import { $, view, esc, usd, pct, t, ind, icon, option, errorBox, state, api, render, holdingsEditor, bindHoldings, TICKERS, NAMES } from './core.js'
 import { readFile, fromText, prepare, detect } from './docs.js'
 
-const SAMPLE_TEXT = 'AMD announced results for the third quarter of 2025.\nRevenue was $9.2 billion in the quarter.\nThe company will host a conference call for analysts.'
+const SAMPLE_TEXT = 'AMD reported third quarter 2025 revenue of $9.2 billion, up 36% from $6.8 billion a year ago.\nNet income was $1.2 billion and diluted earnings per share was $0.75, compared with $771 million and $0.47 a year ago.\nData Center segment revenue was $4.3 billion, up 22% year over year.\nClient and Gaming segment revenue was $4.0 billion, up 73% year over year.\nEmbedded segment revenue was $857 million, down 8% year over year.\nNo revenue was recorded from MI308 sales to China in the quarter because of US export controls.\nFor the fourth quarter of 2025, AMD expects revenue of approximately $9.6 billion, plus or minus $300 million.\nThe company will host a conference call for analysts.'
 const SAMPLE_URL = 'https://ir.amd.com/news-events/press-releases/detail/1265/amd-reports-third-quarter-2025-financial-results'
 const httpUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : '' } catch { return '' } }
 const secUrl = ticker => `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${ticker}&type=8-K&count=20`
@@ -174,7 +174,7 @@ function aiCard() {
   if (!ai.ok) {
     if (ai.code === 'off') return head + `<div class="note warn">${icon('spark')}<span><b>${t('AI 还没接上。', 'AI is not connected yet.')}</b> ${t('现在先看下面的关键词结果。', 'Keyword results are below.')}</span></div><a class="btn" href="#settings">${icon('gear')}${t('填写 AI 密钥', 'Connect AI')}</a>`
     const why = { key: t('密钥不对，请到设置里重新填。', 'The API key was rejected. Enter it again in settings.'), balance: t('AI 账户余额不足，或这个密钥没有权限。', 'The AI account is out of credit or lacks access.'), model: t('这个 AI 模型用不了，可能已经下线。', 'The AI model is not available.'), flow: t('n8n 里的 AI 流程没有启用。', 'The AI workflow is not published in n8n.'), busy: t('AI 太忙，请稍后再试。', 'The AI service is busy.'),
-      unverified: t('AI 给的内容在原文里核对不上，已全部丢弃。', 'The AI’s quotes did not match the filing, so they were discarded.'), format: t('AI 的回答格式不对。', 'The AI reply could not be read.') }[ai.code] ?? t('暂时连不上 AI。', 'The AI service could not be reached.')
+      unverified: t('AI 给的内容在原文里核对不上，已全部丢弃。', 'The AI’s quotes did not match the filing, so they were discarded.'), format: t('AI 的回答格式不对。', 'The AI reply could not be read.'), empty: t('AI 在这段文字里没找到值得报告的要点，文字可能太短。', 'The AI found nothing worth reporting; the text may be too short.') }[ai.code] ?? t('暂时连不上 AI。', 'The AI service could not be reached.')
     return head + `<div class="note warn">${icon('warn')}<span>${why}</span></div><button class="line" id="retry">${t('再试一次', 'Try again')}</button>${['key', 'balance', 'model'].includes(ai.code) ? ` <a class="ext" href="#settings">${icon('link')}${t('去设置里检查', 'Open settings')}</a>` : ''}`
   }
   const tone = { good: ['good', 'up', t('偏好消息', 'Mostly good news')], bad: ['bad', 'down', t('偏坏消息', 'Mostly bad news')], mixed: ['mixed', 'mix', t('有好有坏', 'Mixed')], unclear: ['mixed', 'mix', t('看不出好坏', 'Unclear')] }[ai.tone]
