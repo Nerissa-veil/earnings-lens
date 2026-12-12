@@ -83,7 +83,7 @@ const page = () => (Object.hasOwn(PAGES, location.hash.slice(1)) ? location.hash
 
 function render() {
   document.documentElement.lang = t('zh-CN', 'en')
-  $('#brand').innerHTML = `<span class="logo">${icon('review')}</span>` + t('公告影响审核台', 'Filing Review Desk')
+  $('#brand').innerHTML = `<span class="logo">${icon('review')}</span>` + t('FilingLens 公告透镜', 'FilingLens')
   $('#lang').textContent = t('English', '中文')
   $('#nav').innerHTML = Object.entries(PAGES).map(([k, v]) => `<a href="#${k}"${k === page() ? ' aria-current="page"' : ''}>${icon(k)}${t(v[1], v[2])}</a>`).join('')
   $('#foot').textContent = t('分析由 FinSentinel 完成，流程由 n8n 自动执行。演示用途，价格为模拟数据。', 'Analysis by FinSentinel, workflow automated with n8n. Demo only, synthetic prices.')
