@@ -151,3 +151,9 @@ Optional environment variables for the web app: `AI_API_KEY`, `AI_BASE` (any Ope
 - **[FinSentinel](https://github.com/ChenYilyc/FinSentinel)** by [ChenYilyc](https://github.com/ChenYilyc) is the analysis backend this project depends on: portfolio exposure, the industry scenario, filing keyword evidence, the market forecast page and the synthetic price data. It is used with the author's permission, through its HTTP API only; none of its code is included here. To run this project you need a copy of FinSentinel (see [Run it locally](#run-it-locally)).
 - **[pdf.js](https://github.com/mozilla/pdf.js)** by Mozilla (Apache-2.0) reads PDFs in the browser. It is included in `frontend/public/vendor/` with its licence file.
 - **[n8n](https://n8n.io)** runs the workflows. **DeepSeek-V3**, served by **SiliconFlow**, writes the AI summaries.
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE).
+
+This licence covers only this repository. [FinSentinel](https://github.com/ChenYilyc/FinSentinel) is a separate project by its own author and is not covered by it. pdf.js in `frontend/public/vendor/` keeps its own Apache-2.0 licence.
