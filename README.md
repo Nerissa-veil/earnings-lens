@@ -1,6 +1,6 @@
 # EarningsLens
 
-A prototype that helps a brokerage employee review a company's earnings filing and decide whether it matters for a client.
+EarningsLens is a prototype that helps a brokerage employee review a company's earnings filing and decide whether it matters for a client.
 
 The employee uploads a filing. The tool answers three questions, then a person approves or returns the result:
 

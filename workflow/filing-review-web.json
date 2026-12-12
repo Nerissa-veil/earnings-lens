@@ -1,6 +1,6 @@
 {
   "id": "FilingReviewWeb1",
-  "name": "Filing review (web)",
+  "name": "EarningsLens · Review (web app)",
   "nodes": [
     {
       "id": "api-1",
