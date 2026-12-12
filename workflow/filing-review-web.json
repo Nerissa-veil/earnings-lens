@@ -1,0 +1,697 @@
+{
+  "id": "FilingReviewWeb1",
+  "name": "Filing review (web)",
+  "nodes": [
+    {
+      "id": "api-1",
+      "name": "1 网页提交公告",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "filing-analyze",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a1c0de00-0001-4000-8000-000000000001"
+    },
+    {
+      "id": "api-2",
+      "name": "2 调用FinSentinel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/agent/report",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ csv_text: $json.body.holdings, ticker: $json.body.ticker, quarter: $json.body.quarter, through_date: $json.body.published, contains: $json.body.keyword, industry_decline_pct: $json.body.decline, filing: { ticker: $json.body.ticker, quarter: $json.body.quarter, published: $json.body.published, text: $json.body.filing_text } }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "api-3",
+      "name": "3 整理结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nif (res.statusCode !== 200) {\n  const d = res.body?.detail;\n  const message = Array.isArray(d) ? d.map(x => x.msg).join('; ') : d ? String(d) : 'FinSentinel is not reachable';\n  return [{ json: { ok: false, message } }];\n}\nconst tool = n => res.body.trace.find(t => t.tool === n)?.result ?? {};\nconst search = tool('search_filings'), exposure = tool('get_portfolio_exposure');\nreturn [{ json: {\n  ok: true,\n  submitted_at: $now.toISO(),\n  run_id: res.body.receipt?.run_id ?? '',\n  evidence_count: search.total_matches ?? 0,\n  evidence: (search.documents ?? []).map(d => ({ line: d.line, text: d.excerpt })),\n  exposure,\n} }];"
+      }
+    },
+    {
+      "id": "api-4",
+      "name": "4 把结果发回网页",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ...$json, resume_url: $execution.resumeUrl }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "api-5",
+      "name": "5 查询成功？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('3 整理结果').first().json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "api-6",
+      "name": "6 等待人工审核",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a1c0de00-0002-4000-8000-000000000002"
+    },
+    {
+      "id": "api-7",
+      "name": "7 准备记录表",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "Filing review log",
+        "columns": {
+          "column": [
+            {
+              "name": "submitted_at",
+              "type": "string"
+            },
+            {
+              "name": "reviewed_at",
+              "type": "string"
+            },
+            {
+              "name": "ticker",
+              "type": "string"
+            },
+            {
+              "name": "quarter",
+              "type": "string"
+            },
+            {
+              "name": "keyword",
+              "type": "string"
+            },
+            {
+              "name": "evidence_count",
+              "type": "string"
+            },
+            {
+              "name": "evidence",
+              "type": "string"
+            },
+            {
+              "name": "held",
+              "type": "string"
+            },
+            {
+              "name": "stock_pct",
+              "type": "string"
+            },
+            {
+              "name": "industry_pct",
+              "type": "string"
+            },
+            {
+              "name": "decline_assumption_pct",
+              "type": "string"
+            },
+            {
+              "name": "loss_usd",
+              "type": "string"
+            },
+            {
+              "name": "decision",
+              "type": "string"
+            },
+            {
+              "name": "comment",
+              "type": "string"
+            },
+            {
+              "name": "run_id",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "api-8",
+      "name": "8 写入记录",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "submitted_at": "={{ $('3 整理结果').first().json.submitted_at }}",
+            "reviewed_at": "={{ $now.toISO() }}",
+            "ticker": "={{ $('1 网页提交公告').first().json.body.ticker }}",
+            "quarter": "={{ $('1 网页提交公告').first().json.body.quarter }}",
+            "keyword": "={{ $('1 网页提交公告').first().json.body.keyword }}",
+            "evidence_count": "={{ String($('3 整理结果').first().json.evidence_count) }}",
+            "evidence": "={{ $('3 整理结果').first().json.evidence.map(e => 'L' + e.line + ': ' + e.text).join('\\n') }}",
+            "held": "={{ String($('3 整理结果').first().json.exposure.held ?? '') }}",
+            "stock_pct": "={{ String($('3 整理结果').first().json.exposure.direct_weight_pct ?? '') }}",
+            "industry_pct": "={{ String($('3 整理结果').first().json.exposure.industry_weight_pct ?? '') }}",
+            "decline_assumption_pct": "={{ String($('1 网页提交公告').first().json.body.decline) }}",
+            "loss_usd": "={{ String($('3 整理结果').first().json.exposure.industry_scenario?.loss_usd ?? '') }}",
+            "decision": "={{ $('6 等待人工审核').first().json.body.decision }}",
+            "comment": "={{ $('6 等待人工审核').first().json.body.comment || '' }}",
+            "run_id": "={{ $('3 整理结果').first().json.run_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewed_at",
+              "displayName": "reviewed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticker",
+              "displayName": "ticker",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quarter",
+              "displayName": "quarter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "keyword",
+              "displayName": "keyword",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "evidence_count",
+              "displayName": "evidence_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "evidence",
+              "displayName": "evidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "held",
+              "displayName": "held",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stock_pct",
+              "displayName": "stock_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "industry_pct",
+              "displayName": "industry_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decline_assumption_pct",
+              "displayName": "decline_assumption_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "loss_usd",
+              "displayName": "loss_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comment",
+              "displayName": "comment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "api-9",
+      "name": "9 告诉网页已保存",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, id: $json.id }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "api-10",
+      "name": "网页请求历史记录",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "filing-records",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a1c0de00-0003-4000-8000-000000000003"
+    },
+    {
+      "id": "api-11",
+      "name": "准备记录表",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "Filing review log",
+        "columns": {
+          "column": [
+            {
+              "name": "submitted_at",
+              "type": "string"
+            },
+            {
+              "name": "reviewed_at",
+              "type": "string"
+            },
+            {
+              "name": "ticker",
+              "type": "string"
+            },
+            {
+              "name": "quarter",
+              "type": "string"
+            },
+            {
+              "name": "keyword",
+              "type": "string"
+            },
+            {
+              "name": "evidence_count",
+              "type": "string"
+            },
+            {
+              "name": "evidence",
+              "type": "string"
+            },
+            {
+              "name": "held",
+              "type": "string"
+            },
+            {
+              "name": "stock_pct",
+              "type": "string"
+            },
+            {
+              "name": "industry_pct",
+              "type": "string"
+            },
+            {
+              "name": "decline_assumption_pct",
+              "type": "string"
+            },
+            {
+              "name": "loss_usd",
+              "type": "string"
+            },
+            {
+              "name": "decision",
+              "type": "string"
+            },
+            {
+              "name": "comment",
+              "type": "string"
+            },
+            {
+              "name": "run_id",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "api-12",
+      "name": "读取记录",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "api-13",
+      "name": "整理记录",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { rows: $input.all().map(i => i.json).filter(r => r.id) } }];"
+      }
+    },
+    {
+      "id": "api-14",
+      "name": "发回记录",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "1 网页提交公告": {
+      "main": [
+        [
+          {
+            "node": "2 调用FinSentinel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2 调用FinSentinel": {
+      "main": [
+        [
+          {
+            "node": "3 整理结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3 整理结果": {
+      "main": [
+        [
+          {
+            "node": "4 把结果发回网页",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4 把结果发回网页": {
+      "main": [
+        [
+          {
+            "node": "5 查询成功？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5 查询成功？": {
+      "main": [
+        [
+          {
+            "node": "6 等待人工审核",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6 等待人工审核": {
+      "main": [
+        [
+          {
+            "node": "7 准备记录表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7 准备记录表": {
+      "main": [
+        [
+          {
+            "node": "8 写入记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8 写入记录": {
+      "main": [
+        [
+          {
+            "node": "9 告诉网页已保存",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "网页请求历史记录": {
+      "main": [
+        [
+          {
+            "node": "准备记录表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "准备记录表": {
+      "main": [
+        [
+          {
+            "node": "读取记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "读取记录": {
+      "main": [
+        [
+          {
+            "node": "整理记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理记录": {
+      "main": [
+        [
+          {
+            "node": "发回记录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

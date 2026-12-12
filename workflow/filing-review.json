@@ -1,0 +1,622 @@
+{
+  "id": "FilingReview00001",
+  "name": "Filing impact review",
+  "nodes": [
+    {
+      "id": "fsn-1",
+      "name": "1 放入公告 Submit filing",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "formTitle": "公告影响分析 Filing impact review",
+        "formDescription": "粘贴一份公司公告，系统会找出相关原文并计算对客户持仓的影响，最后由人审核。",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "ticker",
+              "fieldLabel": "股票代码 Ticker",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "NVDA"
+                  },
+                  {
+                    "option": "AMD"
+                  },
+                  {
+                    "option": "JPM"
+                  },
+                  {
+                    "option": "BAC"
+                  },
+                  {
+                    "option": "XOM"
+                  },
+                  {
+                    "option": "CVX"
+                  },
+                  {
+                    "option": "JNJ"
+                  },
+                  {
+                    "option": "PFE"
+                  },
+                  {
+                    "option": "MSFT"
+                  },
+                  {
+                    "option": "CRM"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldName": "quarter",
+              "fieldLabel": "公告季度 Quarter（如 2025-Q3）",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "2025-Q3"
+            },
+            {
+              "fieldName": "published",
+              "fieldLabel": "公告发布日期 Published",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldName": "keyword",
+              "fieldLabel": "要找的关键词 Keyword",
+              "fieldType": "text",
+              "requiredField": true,
+              "defaultValue": "revenue"
+            },
+            {
+              "fieldName": "filing_text",
+              "fieldLabel": "公告原文 Filing text",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "把公告文字粘贴到这里"
+            },
+            {
+              "fieldName": "decline",
+              "fieldLabel": "假设行业下跌多少 % Assumed industry decline",
+              "fieldType": "number",
+              "requiredField": true,
+              "defaultValue": "8"
+            },
+            {
+              "fieldName": "holdings",
+              "fieldLabel": "客户持仓 Holdings (CSV)",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "defaultValue": "ticker,quantity,currency\nAMD,50,USD\nMSFT,20,USD\nBAC,100,USD\nCASH,2000,USD"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "filing-review",
+          "buttonLabel": "开始分析 Analyse",
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "7d0b6c52-3a7e-4c57-9a44-5f2f0a5b1c01"
+    },
+    {
+      "id": "fsn-2",
+      "name": "2 调用FinSentinel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/agent/report",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ csv_text: $json.holdings, ticker: $json.ticker, quarter: $json.quarter, through_date: $json.published, contains: $json.keyword, industry_decline_pct: $json.decline, filing: { ticker: $json.ticker, quarter: $json.quarter, published: $json.published, text: $json.filing_text } }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "fsn-3",
+      "name": "3 整理摘要 Build summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const form = $('1 放入公告 Submit filing').first().json;\nconst res = $input.first().json;\nconst esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\\{/g,'(').replace(/\\}/g,')');\nconst money = n => '$' + Number(n).toLocaleString('en-US');\nconst status = res.statusCode;\nif (status !== 200) {\n  let msg;\n  const d = res.body?.detail;\n  if (d) msg = Array.isArray(d) ? d.map(x => x.msg).join('; ') : String(d);\n  else msg = 'FinSentinel 没有响应，请确认它已启动 (service not reachable)';\n  return [{ json: { ok: false, message: esc(msg) } }];\n}\nconst tool = n => res.body.trace.find(t => t.tool === n)?.result ?? {};\nconst search = tool('search_filings'), exp = tool('get_portfolio_exposure');\nconst docs = search.documents ?? [];\nconst sc = exp.industry_scenario;\nconst evidence = docs.map(d => 'L' + d.line + ': ' + d.excerpt).join('\\n');\nconst li = docs.map(d => '<li>第 ' + d.line + ' 行：' + esc(d.excerpt) + '</li>').join('');\nlet impact;\nif (exp.status !== 'ok') impact = '<p>无法计算持仓影响：' + esc(exp.status) + '</p>';\nelse impact = '<ul><li>客户是否持有 ' + esc(form.ticker) + '：<b>' + (exp.held ? '是' : '否') + '</b></li>'\n  + '<li>这只股票占组合 ' + exp.direct_weight_pct + '%</li>'\n  + '<li>所在行业（' + esc(exp.industry) + '）共占 ' + exp.industry_weight_pct + '%</li>'\n  + '<li>假设行业跌 ' + sc.decline_pct + '%：亏 <b>' + money(sc.loss_usd) + '</b>（组合的 ' + sc.loss_pct_of_portfolio + '%）</li></ul>';\nconst html = '<h3>' + esc(form.ticker) + ' · ' + esc(form.quarter) + '</h3>'\n  + '<p><b>公告原文证据</b></p>' + (li ? '<ul>' + li + '</ul>' : '<p><b>没有找到含该关键词的句子。</b></p>')\n  + '<p><b>对客户持仓的影响</b></p>' + impact\n  + '<p><i>跌幅是人工假设；股价为演示用的模拟价，不是投资建议。</i></p>';\nreturn [{ json: { ok: true, html, evidence, evidence_count: search.total_matches ?? 0, held: String(exp.held ?? ''),\n  stock_pct: String(exp.direct_weight_pct ?? ''), industry_pct: String(exp.industry_weight_pct ?? ''),\n  loss_usd: String(sc?.loss_usd ?? ''), run_id: res.body.receipt?.run_id ?? '' } }];"
+      }
+    },
+    {
+      "id": "fsn-4",
+      "name": "4 查询成功？ Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fsn-5",
+      "name": "5 人工审核 Human review",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        960,
+        -100
+      ],
+      "parameters": {
+        "operation": "page",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "summary",
+              "fieldType": "html",
+              "html": "={{ $json.html }}"
+            },
+            {
+              "fieldLabel": "decision",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "通过 Approve"
+                  },
+                  {
+                    "option": "退回 Return"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "comment",
+              "fieldType": "textarea",
+              "placeholder": "审核意见；如果退回，请写原因"
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "请审核 Review before use",
+          "buttonLabel": "提交审核 Submit review"
+        }
+      },
+      "webhookId": "7d0b6c52-3a7e-4c57-9a44-5f2f0a5b1c02"
+    },
+    {
+      "id": "fsn-6",
+      "name": "6 准备记录表",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -100
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "Filing review log",
+        "columns": {
+          "column": [
+            {
+              "name": "submitted_at",
+              "type": "string"
+            },
+            {
+              "name": "reviewed_at",
+              "type": "string"
+            },
+            {
+              "name": "ticker",
+              "type": "string"
+            },
+            {
+              "name": "quarter",
+              "type": "string"
+            },
+            {
+              "name": "keyword",
+              "type": "string"
+            },
+            {
+              "name": "evidence_count",
+              "type": "string"
+            },
+            {
+              "name": "evidence",
+              "type": "string"
+            },
+            {
+              "name": "held",
+              "type": "string"
+            },
+            {
+              "name": "stock_pct",
+              "type": "string"
+            },
+            {
+              "name": "industry_pct",
+              "type": "string"
+            },
+            {
+              "name": "decline_assumption_pct",
+              "type": "string"
+            },
+            {
+              "name": "loss_usd",
+              "type": "string"
+            },
+            {
+              "name": "decision",
+              "type": "string"
+            },
+            {
+              "name": "comment",
+              "type": "string"
+            },
+            {
+              "name": "run_id",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "fsn-7",
+      "name": "7 写入记录 Save record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "submitted_at": "={{ $('1 放入公告 Submit filing').first().json.submittedAt }}",
+            "reviewed_at": "={{ $now.toISO() }}",
+            "ticker": "={{ $('1 放入公告 Submit filing').first().json.ticker }}",
+            "quarter": "={{ $('1 放入公告 Submit filing').first().json.quarter }}",
+            "keyword": "={{ $('1 放入公告 Submit filing').first().json.keyword }}",
+            "evidence_count": "={{ String($('3 整理摘要 Build summary').first().json.evidence_count) }}",
+            "evidence": "={{ $('3 整理摘要 Build summary').first().json.evidence }}",
+            "held": "={{ $('3 整理摘要 Build summary').first().json.held }}",
+            "stock_pct": "={{ $('3 整理摘要 Build summary').first().json.stock_pct }}",
+            "industry_pct": "={{ $('3 整理摘要 Build summary').first().json.industry_pct }}",
+            "decline_assumption_pct": "={{ String($('1 放入公告 Submit filing').first().json.decline) }}",
+            "loss_usd": "={{ $('3 整理摘要 Build summary').first().json.loss_usd }}",
+            "decision": "={{ $('5 人工审核 Human review').first().json.decision }}",
+            "comment": "={{ $('5 人工审核 Human review').first().json.comment || '' }}",
+            "run_id": "={{ $('3 整理摘要 Build summary').first().json.run_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewed_at",
+              "displayName": "reviewed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticker",
+              "displayName": "ticker",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quarter",
+              "displayName": "quarter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "keyword",
+              "displayName": "keyword",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "evidence_count",
+              "displayName": "evidence_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "evidence",
+              "displayName": "evidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "held",
+              "displayName": "held",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stock_pct",
+              "displayName": "stock_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "industry_pct",
+              "displayName": "industry_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decline_assumption_pct",
+              "displayName": "decline_assumption_pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "loss_usd",
+              "displayName": "loss_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comment",
+              "displayName": "comment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fsn-8",
+      "name": "8 完成 Done",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        1680,
+        -100
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "已记录 Saved",
+        "completionMessage": "={{ '审核结果：' + $json.decision }}",
+        "options": {}
+      },
+      "webhookId": "7d0b6c52-3a7e-4c57-9a44-5f2f0a5b1c03"
+    },
+    {
+      "id": "fsn-9",
+      "name": "出错提示 Error",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        960,
+        140
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "没有完成 Not completed",
+        "completionMessage": "={{ $json.message }}",
+        "options": {}
+      },
+      "webhookId": "7d0b6c52-3a7e-4c57-9a44-5f2f0a5b1c04"
+    }
+  ],
+  "connections": {
+    "1 放入公告 Submit filing": {
+      "main": [
+        [
+          {
+            "node": "2 调用FinSentinel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2 调用FinSentinel": {
+      "main": [
+        [
+          {
+            "node": "3 整理摘要 Build summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3 整理摘要 Build summary": {
+      "main": [
+        [
+          {
+            "node": "4 查询成功？ Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4 查询成功？ Success?": {
+      "main": [
+        [
+          {
+            "node": "5 人工审核 Human review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "出错提示 Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5 人工审核 Human review": {
+      "main": [
+        [
+          {
+            "node": "6 准备记录表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6 准备记录表": {
+      "main": [
+        [
+          {
+            "node": "7 写入记录 Save record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7 写入记录 Save record": {
+      "main": [
+        [
+          {
+            "node": "8 完成 Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
